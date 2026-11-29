@@ -28,3 +28,17 @@ def test_compile_infeasible_request(client):
     json_data = response.json()
     assert json_data["status"] == "infeasible"
     assert "reason" in json_data
+
+
+def test_uncharted_exception_handler_fallback_status():
+    """Verify unhandled UnchartedException subclasses return 500 JSON cleanly."""
+    import asyncio
+    from starlette.requests import Request
+    from app.core.exceptions import GeometryOverlapError
+    from app.main import uncharted_exception_handler
+
+    req = Request({"type": "http", "method": "GET", "path": "/", "headers": []})
+    exc = GeometryOverlapError("Rooms overlap", detail="overlap detail")
+    resp = asyncio.run(uncharted_exception_handler(req, exc))
+    assert resp.status_code == 500
+    assert b'"success":false' in resp.body

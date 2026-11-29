@@ -38,6 +38,7 @@ async def uncharted_exception_handler(request: Request, exc: UnchartedException)
     Global exception handler for all custom domain exceptions.
     Maps exception subclasses to standard HTTP status codes.
     """
+    status_code = 500
     if isinstance(exc, (AIParserError, OptimizationSolverError, TopologyValidationError)):
         status_code = 422
     elif isinstance(exc, InfeasibleRequestError):
