@@ -7,13 +7,20 @@ import { Maximize2, Minimize2, Compass, Ruler, Navigation, Eye } from 'lucide-re
 
 const roomColors = {
   "Entrance": "#a6adc8",       // Cool Slate
+  "Foyer": "#a6adc8",          // Cool Slate
   "Living Room": "#818cf8",     // Soft Indigo
+  "Dining Room": "#60a5fa",     // Sky Indigo
   "Kitchen": "#fbbf24",         // Warm Gold
+  "Master Bedroom": "#22c55e",  // Emerald Green
   "Bedroom": "#4ade80",         // Soft Leaf Green
   "Bathroom": "#f472b6",        // Soft Rose
+  "Attached Bathroom": "#ec4899", // Rose Pink
   "Corridor": "#2dd4bf",        // Soft Teal
   "OTS": "#38bdf8",             // Sky Blue (open shafts)
   "Staircase": "#f59e0b",       // Amber
+  "Balcony": "#34d399",         // Mint
+  "Study Room": "#a78bfa",      // Soft Violet
+  "Pooja Room": "#fb923c",      // Warm Saffron
 }
 
 class CanvasErrorBoundary extends React.Component {
@@ -132,16 +139,15 @@ function ProceduralWindow3D({ position, direction, width, height = 4.0, sillHeig
         <boxGeometry args={[width, height, 0.15]} />
         <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.2} />
       </mesh>
-      {/* Glass Pane */}
+      {/* Glass Pane (lightweight standard material avoids expensive per-frame transmission passes) */}
       <mesh>
         <boxGeometry args={[width - 0.1, height - 0.1, 0.02]} />
-        <meshPhysicalMaterial
+        <meshStandardMaterial
           color="#38bdf8"
-          transmission={0.9}
-          opacity={0.3}
+          opacity={0.35}
           transparent
-          roughness={0.1}
-          ior={1.5}
+          roughness={0.15}
+          metalness={0.5}
         />
       </mesh>
       {/* Center Mullion */}
@@ -598,9 +604,9 @@ function BuildingModel({ buildingData, activeFloorFilter, actualFloors }) {
                   </mesh>
                   {/* Floating HTML Label */}
                   <Html position={[rx, baseZ + floorHeight / 2 + 1, rz]} center distanceFactor={16}>
-                    <div className="bg-[#0f172a]/95 border border-slate-700/80 px-2 py-1 rounded text-[10px] font-mono pointer-events-none select-none text-center shadow-xl min-w-[70px] backdrop-blur-xs">
+                    <div className="bg-[#0f172a]/95 border border-slate-700/80 px-2 py-1 rounded text-[10px] font-mono pointer-events-none select-none text-center shadow-md min-w-[70px]">
                       <span className="font-bold uppercase tracking-wider text-[10px]" style={{ color: color }}>
-                        {room.type || roomName}
+                        {roomName || room.type}
                       </span>
                       <div className="text-[8px] text-slate-300 font-medium mt-0.5">{room.width}′ × {room.height}′</div>
                     </div>
@@ -612,7 +618,7 @@ function BuildingModel({ buildingData, activeFloorFilter, actualFloors }) {
             {/* 3D Constructive Walls */}
             {walls.map(w => (
               <ProceduralWall3D
-                key={w.id}
+                key={`${fLevel}-${w.id}`}
                 wall={w}
                 openings={[...doors, ...windows]}
                 floorHeight={floorHeight}
@@ -629,7 +635,7 @@ function BuildingModel({ buildingData, activeFloorFilter, actualFloors }) {
               const pz = d.position[1] - plotDepth / 2
               return (
                 <ProceduralDoor3D
-                  key={d.id}
+                  key={`${fLevel}-${d.id}`}
                   position={[px, baseZ, pz]}
                   direction={d.direction}
                   width={d.width}
@@ -643,7 +649,7 @@ function BuildingModel({ buildingData, activeFloorFilter, actualFloors }) {
               const pz = win.position[1] - plotDepth / 2
               return (
                 <ProceduralWindow3D
-                  key={win.id}
+                  key={`${fLevel}-${win.id}`}
                   position={[px, baseZ, pz]}
                   direction={win.direction}
                   width={win.width}
@@ -1180,7 +1186,7 @@ export function BuildingViewer3D({ buildingData, isLoading, isFullscreen, onTogg
               near: 0.1,
               far: 1000,
             }}
-            dpr={[1, 2]}
+            dpr={[1, 1.5]}
           >
             <color attach="background" args={['#07070a']} />
 

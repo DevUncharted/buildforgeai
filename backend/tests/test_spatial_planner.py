@@ -117,3 +117,25 @@ def test_spatial_planner_with_staircase():
 
     room_types = [r.room_type for r in blueprint.rooms]
     assert BlueprintRoomType.STAIRCASS in room_types
+
+
+def test_multi_floor_fast_compiler_distinct_floors():
+    """Verify multi-storey compilation produces distinct room layouts per floor with aligned staircase."""
+    from app.services.fast_compiler import compile_layout_fast
+
+    res = compile_layout_fast(
+        "A G+2 house on a 40x40 ft plot with a front road setback of 5 ft. Design brief: 3BHK triplex with living, kitchen, dining, bedrooms and staircase",
+        client=None,
+    )
+    assert res["success"] is True
+    floors = res["floors"]
+    assert set(floors.keys()) == {"1", "2", "3"}
+
+    f1_names = set(floors["1"]["layout"].keys())
+    f2_names = set(floors["2"]["layout"].keys())
+    f3_names = set(floors["3"]["layout"].keys())
+    assert f1_names != f2_names
+    assert f2_names != f3_names
+    assert "Kitchen" in f1_names
+    assert "Kitchen" not in f2_names
+    assert any("Staircase" in n for n in f2_names)

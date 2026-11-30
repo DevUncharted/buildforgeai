@@ -12,3 +12,5 @@ instructor>=1.15.0
 jsonref>=1.1.0
 numpy>=1.20.0
 httpx>=0.24.0
+pypdf>=4.0.0
+python-multipart>=0.0.9
