@@ -1,5 +1,6 @@
 from typing import Any
 
+from app.core.config import settings
 from app.schemas.explanation import DesignExplanation
 
 EXPLAINER_SYSTEM_PROMPT = (
@@ -90,7 +91,7 @@ def explain_layout(
             )
             
             explanation: DesignExplanation = client.create(
-                model="gemini-2.5-flash",
+                model=settings.GEMINI_MODEL,
                 response_model=DesignExplanation,
                 max_retries=2,
                 messages=[

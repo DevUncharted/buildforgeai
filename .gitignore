@@ -29,10 +29,16 @@ yarn-error.log*
 /frontend/dist/
 /frontend/dist-ssr/
 
-# Environment configurations
+# Environment configurations (never push real secrets)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs
+logs/
+*.log
 
 # IDE & Editor Settings
 .vscode/
@@ -50,6 +56,10 @@ desktop.ini
 
 # Temp solver files and output SVGs
 backend/tmp/
+backend/data/
+*.db
+*.sqlite
+*.sqlite3
 *.lp
 *.sol
 *.svg

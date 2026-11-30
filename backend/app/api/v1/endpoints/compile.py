@@ -16,6 +16,7 @@ from app.schemas.compile import (
 )
 
 from app.services.ai.explainer import explain_layout
+from app.services.ai_router import get_ai_router
 from app.services.compiler.serializer import compile_blueprint
 from app.services.orchestration import PipelineOrchestrator, get_session_registry
 
@@ -44,13 +45,37 @@ def compile_layout(
         "failure_type": None,
     }
 
+    context_chunks: list[dict[str, Any]] | None = None
+    rag_context: dict[str, Any] | None = None
+    use_rag = bool(getattr(request, "use_rag", False))
+    require_reg = bool(getattr(request, "require_regulation_context", False))
+    if use_rag or require_reg:
+        ai_router = get_ai_router()
+        context_chunks, rag_context = ai_router.retrieve_context(
+            request.prompt,
+            top_k=getattr(request, "top_k_context", 4),
+            require_regulation_context=require_reg,
+        )
+    else:
+        ai_router = get_ai_router()
+        if ai_router.should_use_retrieval(request.prompt):
+            context_chunks, rag_context = ai_router.retrieve_context(
+                request.prompt,
+                top_k=getattr(request, "top_k_context", 4),
+                require_regulation_context=False,
+            )
 
     # High-Speed Neuro-Symbolic Fast-Track Synthesis for interactive frontend briefs
     if "design brief:" in request.prompt.lower():
         from app.services.fast_compiler import compile_layout_fast
         from app.services.orchestration.session_registry import CandidateRecord
 
-        fast_res = compile_layout_fast(request.prompt, client=client, ai_state=ai_state)
+        fast_res = compile_layout_fast(
+            request.prompt,
+            client=client,
+            ai_state=ai_state,
+            context_chunks=context_chunks,
+        )
         if fast_res.get("success", False):
             registry = get_session_registry()
             selected_cand_id = fast_res.get("selected_candidate_id", "cand_fast_track")
@@ -111,6 +136,12 @@ def compile_layout(
                 metrics=fast_res.get("metrics", {}),
                 drawing_svg=fast_res.get("drawing_svg", ""),
                 explanation={"overall_concept": "Scale-Invariant Layout synthesized with airtight boundaries and topological openings."},
+                rag_context=rag_context,
+                ai_metadata={
+                    "gemini_fallback_used": bool(ai_state.get("compiler_failed")) or client is None,
+                    "failure_type": ai_state.get("failure_type"),
+                    "rag_used": bool(rag_context and rag_context.get("enabled")),
+                },
             )
 
     orchestrator = PipelineOrchestrator(
@@ -118,7 +149,13 @@ def compile_layout(
         compile_blueprint_fn=compile_blueprint,
         explain_layout_fn=explain_layout,
     )
-    return orchestrator.compile(request, client=client, ai_state=ai_state)
+    return orchestrator.compile(
+        request,
+        client=client,
+        ai_state=ai_state,
+        context_chunks=context_chunks,
+        rag_context=rag_context,
+    )
 
 
 

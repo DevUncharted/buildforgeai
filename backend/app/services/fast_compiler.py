@@ -23,6 +23,7 @@ def compile_layout_fast(
     prompt: str,
     client: Any = None,
     ai_state: Optional[Dict[str, Any]] = None,
+    context_chunks: Optional[list[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
     End-to-end fast-track compilation pipeline:
@@ -33,7 +34,7 @@ def compile_layout_fast(
     5. Render 2D CAD SVG with dimensions + 3D Payload in < 1.5s.
     """
     # 1. Parse Requirements
-    intent = parse_requirements(prompt, client=client, ai_state=ai_state)
+    intent = parse_requirements(prompt, client=client, ai_state=ai_state, context_chunks=context_chunks)
 
     plot_w = float(intent.plot_width)
     plot_d = float(intent.plot_depth)
@@ -78,41 +79,54 @@ def compile_layout_fast(
         grid_snap_ft=0.5,
     )
 
-    world_rooms = realized["rooms"]
-    adjacencies = realized["adjacencies"]
+    realized_floors = realized.get("floors") or {
+        1: {"rooms": realized["rooms"], "adjacencies": realized["adjacencies"]}
+    }
+    world_rooms = realized_floors.get(1, {}).get("rooms", realized["rooms"])
 
     envelope_coords = list(envelope.exterior.coords) if not envelope.is_empty else []
-    
-    # 5. Core Coords strictly for actual internal Staircase room
-    core_coords = []
-    stair_room = next((r for name, r in world_rooms.items() if "stair" in name.lower() or "stair" in str(r.get("type", "")).lower()), None)
-    if stair_room and intent.floors > 1:
-        sx, sy, sw, sh = stair_room["x"], stair_room["y"], stair_room["width"], stair_room["height"]
-        core_coords = [(sx, sy), (sx + sw, sy), (sx + sw, sy + sh), (sx, sy + sh)]
 
+    def _extract_stair_core_coords(rooms_dict: Dict[str, Any]) -> list[tuple[float, float]]:
+        stair_room = next(
+            (
+                r
+                for name, r in rooms_dict.items()
+                if "stair" in name.lower() or "stair" in str(r.get("type", "")).lower()
+            ),
+            None,
+        )
+        if stair_room and intent.floors > 1:
+            sx, sy, sw, sh = stair_room["x"], stair_room["y"], stair_room["width"], stair_room["height"]
+            return [(sx, sy), (sx + sw, sy), (sx + sw, sy + sh), (sx, sy + sh)]
+        return []
 
-    # 6. Compile Geometry & Openings
+    # 5. Compile Geometry & Openings independently for each floor (1..intent.floors)
+    core_coords = _extract_stair_core_coords(world_rooms)
+    floors_data: Dict[str, Dict[str, Any]] = {}
 
-    geometry_detail = compile_geometry(
-        layout_rooms=world_rooms,
-        envelope_coords=envelope_coords,
-        stair_core_coords=core_coords,
-        adjacencies=adjacencies,
-    )
-
-    floors_data = {
-        "1": {
-            "layout": world_rooms,
-            "geometry": geometry_detail,
+    for floor_idx in sorted(realized_floors.keys()):
+        f_info = realized_floors[floor_idx]
+        f_rooms = f_info["rooms"]
+        f_adjacencies = f_info["adjacencies"]
+        f_core_coords = _extract_stair_core_coords(f_rooms) or core_coords
+        f_geometry = compile_geometry(
+            layout_rooms=f_rooms,
+            envelope_coords=envelope_coords,
+            stair_core_coords=f_core_coords,
+            adjacencies=f_adjacencies,
+        )
+        floors_data[str(floor_idx)] = {
+            "layout": f_rooms,
+            "geometry": f_geometry,
         }
-    }
 
-    # If multi-floor, copy upper layout
-    if intent.floors > 1:
-        floors_data["2"] = {
-            "layout": world_rooms,
-            "geometry": geometry_detail,
-        }
+    # Ensure every requested floor up to intent.floors exists distinctly if blueprint omitted one
+    for floor_idx in range(2, intent.floors + 1):
+        key = str(floor_idx)
+        if key not in floors_data:
+            floors_data[key] = floors_data["1"]
+
+    geometry_detail = floors_data.get("1", {}).get("geometry", {"walls": [], "doors": [], "windows": []})
 
     # Calculate metrics
     metrics = calculate_layout_metrics(
@@ -327,11 +341,16 @@ def compile_layout_fast(
     ))
 
     # 6.8 Sheet Title Stamp
+    floor_label = (
+        f"GROUND FLOOR PLAN (1 OF {int(intent.floors)})"
+        if intent.floors > 1
+        else "GROUND FLOOR PLAN"
+    )
     drawing.add(Text(
         layer="Annotations",
         x=plot_w / 2,
         y=plot_d + 1.8,
-        content=f"GROUND FLOOR PLAN | {int(plot_w)}' × {int(plot_d)}' | NBC 2016 COMPLIANT",
+        content=f"{floor_label} | {int(plot_w)}' × {int(plot_d)}' | NBC 2016 COMPLIANT",
         font_size=11.0,
         color="#f1f5f9",
         anchor="middle",

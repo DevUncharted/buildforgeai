@@ -2,6 +2,8 @@ import math
 import re
 from typing import Any
 
+from app.core.config import settings
+from app.providers.gemini_provider import GeminiProvider
 from app.schemas.intent import CompilerIntent, RoomCategory, RoomIntent
 
 PARSER_SYSTEM_PROMPT = (
@@ -136,6 +138,7 @@ def parse_requirements(
     prompt: str,
     client: Any = None,
     ai_state: dict[str, Any] | None = None,
+    context_chunks: list[dict[str, Any]] | None = None,
 ) -> CompilerIntent:
     """
     Main requirements extraction handler. Attempts to parse unstructured prompt into
@@ -144,8 +147,10 @@ def parse_requirements(
     """
     if client is not None:
         try:
+            context_block = GeminiProvider.format_context_block(context_chunks)
+            user_content = f"{context_block}\n\nUser Prompt:\n{prompt}" if context_block else prompt
             intent: CompilerIntent = client.create(
-                model="gemini-2.5-flash",
+                model=settings.GEMINI_MODEL,
                 response_model=CompilerIntent,
                 max_retries=0,
                 strict=False,
@@ -156,7 +161,7 @@ def parse_requirements(
                     },
                     {
                         "role": "user",
-                        "content": prompt
+                        "content": user_content
                     }
                 ]
             )
@@ -166,8 +171,16 @@ def parse_requirements(
             if ai_state is not None:
                 error_text = str(e).lower()
                 error_type = type(e).__name__.lower()
+                status_code = getattr(e, "status_code", None)
                 if (
-                    getattr(e, "status_code", None) == 429
+                    status_code in (401, 403)
+                    or "api_key_invalid" in error_text
+                    or "invalid api key" in error_text
+                    or "unauthenticated" in error_text
+                ):
+                    failure_type = "auth"
+                elif (
+                    status_code == 429
                     or "429" in error_text
                     or "resource_exhausted" in error_text
                 ):

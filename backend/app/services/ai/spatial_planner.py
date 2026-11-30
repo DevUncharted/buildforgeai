@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
+from app.core.config import settings
 from app.schemas.intent import CompilerIntent, RoomCategory
 from app.schemas.spatial_blueprint import (
     BlueprintRoomType,
@@ -43,6 +44,13 @@ CRITICAL ARCHITECTURAL RULES:
    - Kitchen: Located adjacent to Dining or near Front/Middle side edge for ventilation (e.g. u span 0.6 to 1.0, v span 0.0 to 0.35 or 0.35 to 0.65).
    - Bedrooms: Positioned in quiet rear zone with exterior boundary touch for natural light.
    - Bathrooms: Attached baths placed adjacent to their respective bedrooms or in central service corridor.
+
+5. MULTI-FLOOR PLANNING (WHEN Floors > 1):
+   - You MUST generate distinct rooms for EVERY floor using `floor_assignment` = 1, 2, ..., Floors.
+   - NEVER duplicate Floor 1 identically onto Floor 2.
+   - Vertical Alignment: Place the `Staircase` at the EXACT SAME normalized `(u_min, v_min, u_max, v_max)` coordinates on every floor.
+   - Floor 1 (Ground Floor): Public & social zone — Entrance/Foyer, Living Room, Kitchen, Dining Room, Pooja (if requested), Guest/Ground Bedroom (if multi-bedroom), Bathroom, Circulation Corridor, and Staircase.
+   - Floor 2+ (Upper Floors): Private & family zone — Family Lounge / Study Room or Front Balcony, Master Bedroom, Upper Bedrooms, Attached/Common Bathrooms, Circulation Corridor, and the vertically aligned Staircase (no redundant duplicate ground-floor Kitchen unless multi-family).
 """
 
 
@@ -406,6 +414,11 @@ def generate_algorithmic_blueprint(
                 requires_natural_light=True
             ))
 
+    # =========================================================================
+    # 4. UPPER FLOORS (Floor 2 .. intent.floors) — Distinct Private/Family Zoning
+    # =========================================================================
+    if intent.floors > 1:
+        rooms.extend(_build_upper_floor_rooms(intent=intent, floor_1_rooms=rooms))
 
     return SpatialBlueprint(
         title=f"Architectural Blueprint ({ar_type.replace('_', ' ').title()})",
@@ -415,6 +428,132 @@ def generate_algorithmic_blueprint(
         rooms=rooms,
         has_central_circulation=True
     )
+
+
+def _build_upper_floor_rooms(
+    intent: CompilerIntent,
+    floor_1_rooms: List[NormalizedRoomBox],
+) -> List[NormalizedRoomBox]:
+    """
+    Generate distinct upper-floor room layouts (Floors 2..N) that vertically align
+    with Floor 1's Staircase core while allocating private upper-level spaces
+    (Master Suite, Upper Bedrooms, Family Lounge/Study, Front Balcony, Baths).
+    """
+    stair_f1 = next(
+        (r for r in floor_1_rooms if r.room_type == BlueprintRoomType.STAIRCASS),
+        None,
+    )
+    if stair_f1 is not None:
+        st_u0, st_v0, st_u1, st_v1 = stair_f1.u_min, stair_f1.v_min, stair_f1.u_max, stair_f1.v_max
+    else:
+        st_u0, st_v0, st_u1, st_v1 = 0.0, 0.38, 0.32, 0.65
+
+    upper_rooms: List[NormalizedRoomBox] = []
+    for f_idx in range(2, intent.floors + 1):
+        # 1. Vertically aligned Staircase core
+        upper_rooms.append(NormalizedRoomBox(
+            name=f"Staircase (Floor {f_idx})",
+            room_type=BlueprintRoomType.STAIRCASS,
+            zone=FunctionalZone.MIDDLE_CORE,
+            u_min=st_u0, v_min=st_v0, u_max=st_u1, v_max=st_v1,
+            floor_assignment=f_idx,
+            requires_natural_light=False,
+        ))
+
+        # 2. Front Zone (0.0 .. st_v0): Family Lounge / Study + Front Balcony
+        front_v1 = max(0.28, min(0.40, st_v0 if st_v0 > 0.25 else 0.34))
+        if f_idx % 2 == 0:
+            upper_rooms.append(NormalizedRoomBox(
+                name=f"Family Lounge (F{f_idx})",
+                room_type=BlueprintRoomType.LIVING,
+                zone=FunctionalZone.FRONT_PUBLIC,
+                u_min=0.0, v_min=0.0, u_max=0.65, v_max=front_v1,
+                floor_assignment=f_idx,
+                requires_natural_light=True,
+            ))
+            upper_rooms.append(NormalizedRoomBox(
+                name=f"Front Balcony (F{f_idx})",
+                room_type=BlueprintRoomType.BALCONY,
+                zone=FunctionalZone.FRONT_PUBLIC,
+                u_min=0.65, v_min=0.0, u_max=1.0, v_max=front_v1,
+                floor_assignment=f_idx,
+                requires_natural_light=True,
+            ))
+        else:
+            upper_rooms.append(NormalizedRoomBox(
+                name=f"Terrace Deck (F{f_idx})",
+                room_type=BlueprintRoomType.BALCONY,
+                zone=FunctionalZone.FRONT_PUBLIC,
+                u_min=0.0, v_min=0.0, u_max=0.45, v_max=front_v1,
+                floor_assignment=f_idx,
+                requires_natural_light=True,
+            ))
+            upper_rooms.append(NormalizedRoomBox(
+                name=f"Study & Lounge (F{f_idx})",
+                room_type=BlueprintRoomType.STUDY,
+                zone=FunctionalZone.FRONT_PUBLIC,
+                u_min=0.45, v_min=0.0, u_max=1.0, v_max=front_v1,
+                floor_assignment=f_idx,
+                requires_natural_light=True,
+            ))
+
+        # 3. Middle Zone (front_v1 .. rear_v0): Corridor + Upper Bath + Staircase
+        rear_v0 = max(front_v1 + 0.22, min(0.68, st_v1 if st_v1 > front_v1 + 0.15 else 0.62))
+        if st_u0 >= 0.5:
+            # Stair is on the right side
+            corr_u0, corr_u1 = 0.35, st_u0
+            bath_u0, bath_u1 = 0.0, 0.35
+        else:
+            # Stair is on the left side
+            corr_u0, corr_u1 = st_u1, max(st_u1 + 0.25, 0.65)
+            bath_u0, bath_u1 = corr_u1, 1.0
+
+        upper_rooms.append(NormalizedRoomBox(
+            name=f"Upper Corridor (F{f_idx})",
+            room_type=BlueprintRoomType.CORRIDOR,
+            zone=FunctionalZone.MIDDLE_CORE,
+            u_min=corr_u0, v_min=front_v1, u_max=corr_u1, v_max=rear_v0,
+            floor_assignment=f_idx,
+            requires_natural_light=False,
+        ))
+        upper_rooms.append(NormalizedRoomBox(
+            name=f"Upper Bathroom (F{f_idx})",
+            room_type=BlueprintRoomType.ATTACHED_BATHROOM,
+            zone=FunctionalZone.SERVICE,
+            u_min=bath_u0, v_min=front_v1, u_max=bath_u1, v_max=rear_v0,
+            floor_assignment=f_idx,
+            requires_natural_light=False,
+        ))
+
+        # 4. Rear Private Zone (rear_v0 .. 1.0): Distinct Upper Bedrooms / Master Suite
+        if f_idx == 2:
+            upper_rooms.append(NormalizedRoomBox(
+                name=f"Upper Master Suite (F{f_idx})",
+                room_type=BlueprintRoomType.MASTER_BEDROOM,
+                zone=FunctionalZone.REAR_PRIVATE,
+                u_min=0.0, v_min=rear_v0, u_max=0.55, v_max=1.0,
+                floor_assignment=f_idx,
+                requires_natural_light=True,
+            ))
+            upper_rooms.append(NormalizedRoomBox(
+                name=f"Upper Bedroom (F{f_idx})",
+                room_type=BlueprintRoomType.BEDROOM,
+                zone=FunctionalZone.REAR_PRIVATE,
+                u_min=0.55, v_min=rear_v0, u_max=1.0, v_max=1.0,
+                floor_assignment=f_idx,
+                requires_natural_light=True,
+            ))
+        else:
+            upper_rooms.append(NormalizedRoomBox(
+                name=f"Penthouse Suite (F{f_idx})",
+                room_type=BlueprintRoomType.MASTER_BEDROOM,
+                zone=FunctionalZone.REAR_PRIVATE,
+                u_min=0.0, v_min=rear_v0, u_max=1.0, v_max=1.0,
+                floor_assignment=f_idx,
+                requires_natural_light=True,
+            ))
+
+    return upper_rooms
 
 
 def plan_spatial_blueprint(
@@ -434,6 +573,15 @@ def plan_spatial_blueprint(
     
     if client is not None:
         try:
+            multi_floor_note = ""
+            if intent.floors > 1:
+                multi_floor_note = (
+                    f"IMPORTANT MULTI-FLOOR REQUIREMENT: Generate distinct floor plans for ALL {intent.floors} floors "
+                    f"(floor_assignment=1 through {intent.floors}). Ground floor (1) should hold public/living/kitchen spaces; "
+                    f"upper floors (2..{intent.floors}) should hold private bedrooms, family lounge, study, or balcony, "
+                    "with the Staircase aligned at the exact same (u_min, v_min, u_max, v_max) across every floor.\n"
+                )
+
             user_msg = (
                 f"User Request: {prompt}\n"
                 f"Plot Dimensions: Buildable Width = {buildable_width:.1f} ft, Buildable Depth = {buildable_depth:.1f} ft\n"
@@ -441,11 +589,12 @@ def plan_spatial_blueprint(
                 f"Road Facade Edge: {road_edge}\n"
                 f"Floors: {intent.floors}\n"
                 f"Extracted Rooms: {[r.room_type.value for r in intent.rooms]}\n"
+                f"{multi_floor_note}"
                 "Generate a normalized, collision-free SpatialBlueprint where all u and v values are within [0.0, 1.0]."
             )
-            
+
             blueprint: SpatialBlueprint = client.create(
-                model="gemini-2.5-flash",
+                model=settings.GEMINI_MODEL,
                 response_model=SpatialBlueprint,
                 max_retries=1,
                 strict=False,
@@ -454,9 +603,18 @@ def plan_spatial_blueprint(
                     {"role": "user", "content": user_msg}
                 ]
             )
-            
-            # Quick sanity validation
+
+            # Quick sanity validation + ensure multi-floor prompts have distinct rooms per floor
             if blueprint.rooms and len(blueprint.rooms) >= 3:
+                if intent.floors > 1:
+                    present_floors = {r.floor_assignment for r in blueprint.rooms}
+                    missing_floors = [f for f in range(2, intent.floors + 1) if f not in present_floors]
+                    if missing_floors:
+                        floor_1_rooms = [r for r in blueprint.rooms if r.floor_assignment == 1]
+                        generated_upper = _build_upper_floor_rooms(intent=intent, floor_1_rooms=floor_1_rooms)
+                        blueprint.rooms.extend(
+                            r for r in generated_upper if r.floor_assignment in missing_floors
+                        )
                 return blueprint
                 
         except Exception as exc:

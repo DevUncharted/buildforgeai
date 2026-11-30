@@ -128,6 +128,8 @@ class PipelineOrchestrator:
         request: CompileRequest,
         client: Any = None,
         ai_state: Optional[Dict[str, Any]] = None,
+        context_chunks: Optional[List[Dict[str, Any]]] = None,
+        rag_context: Optional[Dict[str, Any]] = None,
     ) -> CompileResponse:
         """
         Executes end-to-end architectural reasoning and spatial compilation.
@@ -142,9 +144,9 @@ class PipelineOrchestrator:
                 "failure_type": None,
             }
 
-        # Check in-memory prompt cache for deterministic re-use (only for default runtime)
+        # Check in-memory prompt cache for deterministic re-use (only for default runtime without RAG)
         cached_session = None
-        if client is None and self.compile_blueprint_fn is None:
+        if client is None and self.compile_blueprint_fn is None and not context_chunks and not getattr(request, "use_rag", False):
             cached_session = self.registry.get_session_by_prompt(request.prompt)
 
         if cached_session and cached_session.selected_candidate_id in cached_session.candidates:
@@ -183,7 +185,12 @@ class PipelineOrchestrator:
 
         # 1. Parse Requirements into CompilerIntent
         try:
-            intent = parse_requirements(request.prompt, client, ai_state)
+            intent = parse_requirements(
+                request.prompt,
+                client,
+                ai_state,
+                context_chunks=context_chunks,
+            )
         except Exception as exc:
             raise AIParserError(
                 message="Failed to parse user intent into structural requirements.",
@@ -468,6 +475,12 @@ class PipelineOrchestrator:
             metrics=winner_record.metrics,
             drawing_svg=winner_record.drawing_svg or "",
             explanation=winner_record.explanation,
+            rag_context=rag_context,
+            ai_metadata={
+                "gemini_fallback_used": bool(ai_state.get("compiler_failed")) or client is None,
+                "failure_type": ai_state.get("failure_type"),
+                "rag_used": bool(rag_context and rag_context.get("enabled")),
+            },
         )
 
     def hydrate_candidate(
@@ -841,4 +854,10 @@ class PipelineOrchestrator:
             metrics=winner_record.metrics,
             drawing_svg=winner_record.drawing_svg or "",
             explanation=winner_record.explanation,
+            rag_context=rag_context,
+            ai_metadata={
+                "gemini_fallback_used": bool(ai_state.get("compiler_failed")) or client is None,
+                "failure_type": ai_state.get("failure_type"),
+                "rag_used": bool(rag_context and rag_context.get("enabled")),
+            },
         )

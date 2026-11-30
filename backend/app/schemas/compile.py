@@ -12,6 +12,20 @@ class CompileRequest(BaseModel):
     """Request model containing the unstructured natural language prompt from the user."""
     prompt: str = Field(..., description="Natural language prompt describing architectural requirements.")
     max_strategies: int = Field(default=4, ge=1, le=10, description="Maximum number of strategies to explore and rank.")
+    use_rag: bool = Field(
+        default=False,
+        description="Whether to retrieve indexed building regulations/guidelines via NVIDIA embeddings to inform Gemini.",
+    )
+    require_regulation_context: bool = Field(
+        default=False,
+        description="If true, fail explicitly rather than falling back silently if document retrieval fails.",
+    )
+    top_k_context: int = Field(
+        default=4,
+        ge=1,
+        le=15,
+        description="Number of semantic document chunks to retrieve when RAG is enabled.",
+    )
 
 
 class CandidateSummary(BaseModel):
@@ -54,6 +68,8 @@ class CompileResponse(BaseModel):
     render_tree: Dict[str, Any] = Field(default_factory=dict)
     drawing_svg: str = ""
     explanation: Dict[str, Any] = Field(default_factory=dict)
+    rag_context: Optional[Dict[str, Any]] = None
+    ai_metadata: Optional[Dict[str, Any]] = None
 
     def __getitem__(self, item: str) -> Any:
         return getattr(self, item)
