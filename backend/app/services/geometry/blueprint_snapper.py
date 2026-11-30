@@ -253,7 +253,8 @@ def realize_blueprint_to_world_layout(
             "adjacencies": _compute_floor_adjacencies(f_rooms),
         }
 
-    first_floor = floors_payload.get(1) or next(iter(floors_payload.values()), {"rooms": {}, "adjacencies": []})
+    empty_floor: Dict[str, Any] = {"rooms": {}, "adjacencies": []}
+    first_floor: Dict[str, Any] = floors_payload.get(1) or next(iter(floors_payload.values()), empty_floor)
 
     return {
         "rooms": first_floor["rooms"],

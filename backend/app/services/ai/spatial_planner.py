@@ -7,7 +7,7 @@ macro-zoned SpatialBlueprint using structured LLM reasoning and dynamic algorith
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, List
 
 from app.core.config import settings
 from app.schemas.intent import CompilerIntent, RoomCategory
@@ -81,8 +81,6 @@ def generate_algorithmic_blueprint(
     # Extract requested room types from intent
     has_stair = intent.floors > 1 or (intent.vertical_circulation is not None and intent.vertical_circulation != "none")
     num_beds = sum(1 for r in intent.rooms if r.room_type == RoomCategory.BEDROOM) or 2
-    num_baths = sum(1 for r in intent.rooms if r.room_type == RoomCategory.BATHROOM) or max(1, num_beds - 1)
-    has_pooja = any(r.room_type == RoomCategory.POOJA for r in intent.rooms)
 
     rooms: List[NormalizedRoomBox] = []
 
@@ -100,9 +98,6 @@ def generate_algorithmic_blueprint(
             requires_natural_light=True
         ))
 
-        # Middle Zone Left: Kitchen & Dining; Middle Zone Center/Right: Circulation Spine + Stair
-        stair_u_min = 0.70 if has_stair else 1.0
-        
         # Central Circulation Spine
         rooms.append(NormalizedRoomBox(
             name="Circulation Spine",

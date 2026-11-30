@@ -10,9 +10,7 @@ import pytest
 from app.core.exceptions import (
     DocumentProcessingError,
     EmbeddingProviderError,
-    InfeasibleRequestError,
     ProviderAuthError,
-    ProviderRateLimitError,
     ProviderTimeoutError,
     RetrievalError,
 )

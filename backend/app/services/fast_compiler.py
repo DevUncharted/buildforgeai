@@ -7,9 +7,8 @@ to generate instant (< 1.5s), mathematically clean, fully-rendered 2D/3D archite
 from __future__ import annotations
 
 from typing import Any, Dict, Optional
-from app.drawing import Drawing, Polyline, Line, Arc, Text, Hatch, Dimension, export_drawing_to_svg
+from app.drawing import Drawing, Polyline, Line, Text, Hatch, Dimension, export_drawing_to_svg
 from app.drawing.symbols import generate_door_symbol, generate_window_symbol
-from app.schemas.intent import CompilerIntent
 
 from app.services.ai.parser import parse_requirements
 from app.services.ai.spatial_planner import plan_spatial_blueprint
@@ -144,7 +143,7 @@ def compile_layout_fast(
         layer="Grid",
         color="#334155",
         stroke_width=1.5,
-        points=[[0, 0], [plot_w, 0], [plot_w, plot_d], [0, plot_d]],
+        points=[(0.0, 0.0), (plot_w, 0.0), (plot_w, plot_d), (0.0, plot_d)],
         is_closed=True,
     ))
 
@@ -163,7 +162,7 @@ def compile_layout_fast(
     na_x = plot_w - 2.5
     na_y = plot_d + 3.0
     drawing.add(Line(layer="Annotations", color="#e2e8f0", stroke_width=1.5, x1=na_x, y1=na_y - 1.5, x2=na_x, y2=na_y + 1.5))
-    drawing.add(Polyline(layer="Annotations", color="#e2e8f0", stroke_width=1.5, points=[[na_x - 0.6, na_y + 0.5], [na_x, na_y + 1.5], [na_x + 0.6, na_y + 0.5]], is_closed=False))
+    drawing.add(Polyline(layer="Annotations", color="#e2e8f0", stroke_width=1.5, points=[(na_x - 0.6, na_y + 0.5), (na_x, na_y + 1.5), (na_x + 0.6, na_y + 0.5)], is_closed=False))
     drawing.add(Text(layer="Annotations", x=na_x, y=na_y + 2.2, content="N", font_size=11.0, color="#38bdf8", anchor="middle"))
 
     # 6.2 Room Pastel Zoning Fills & Room Badges (Annotations Layer)
@@ -191,7 +190,7 @@ def compile_layout_fast(
         fill_col = room_palette.get(r_type, "#64748b")
         drawing.add(Hatch(
             layer="Annotations",
-            boundary_points=[[rx, ry], [rx + rw, ry], [rx + rw, ry + rh], [rx, ry + rh]],
+            boundary_points=[(rx, ry), (rx + rw, ry), (rx + rw, ry + rh), (rx, ry + rh)],
             fill_color=fill_col,
         ))
 
@@ -296,7 +295,7 @@ def compile_layout_fast(
             layer="Walls",
             color="#f8fafc" if is_ext else "#cbd5e1",
             stroke_width=3.5 if is_ext else 2.0,
-            points=[[x1, y1], [x2, y2]],
+            points=[(float(x1), float(y1)), (float(x2), float(y2))],
             is_closed=False,
         ))
 
