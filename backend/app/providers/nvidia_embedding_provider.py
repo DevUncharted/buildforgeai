@@ -10,6 +10,7 @@ import httpx
 
 from app.core.config import is_valid_configured_secret, settings
 from app.core.exceptions import (
+    AIProviderError,
     EmbeddingProviderError,
     ProviderAuthError,
     ProviderRateLimitError,
@@ -322,15 +323,15 @@ class NvidiaEmbeddingProvider(BaseEmbeddingProvider):
                     self.record_error(exc.detail or exc.message, degraded=True)
                     raise
                 except httpx.TimeoutException as exc:
-                    err = ProviderTimeoutError(
+                    timeout_err: AIProviderError = ProviderTimeoutError(
                         f"NVIDIA Embedding API timed out after {self.timeout_sec}s.",
                         detail=sanitize_error_message(str(exc), self._api_keys + [self._api_key]),
                         provider=self.provider_name,
                     )
-                    self.record_error(err.detail or err.message, degraded=True)
-                    raise err from exc
+                    self.record_error(timeout_err.detail or timeout_err.message, degraded=True)
+                    raise timeout_err from exc
                 except httpx.RequestError as exc:
-                    err = EmbeddingProviderError(
+                    net_err: AIProviderError = EmbeddingProviderError(
                         "Network error communicating with NVIDIA Embedding API.",
                         detail=sanitize_error_message(str(exc), self._api_keys + [self._api_key]),
                         provider=self.provider_name,
@@ -338,8 +339,8 @@ class NvidiaEmbeddingProvider(BaseEmbeddingProvider):
                         status_code=503,
                         retryable=True,
                     )
-                    self.record_error(err.detail or err.message, degraded=True)
-                    raise err from exc
+                    self.record_error(net_err.detail or net_err.message, degraded=True)
+                    raise net_err from exc
 
             try:
                 vectors = retry_with_backoff(

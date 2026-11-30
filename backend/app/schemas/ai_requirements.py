@@ -77,23 +77,23 @@ class StructuredBuildingRequirements(BaseModel):
         if not self.room_intents:
             generated: list[RoomIntent] = []
             for _ in range(self.rooms.bedrooms):
-                generated.append(RoomIntent(room_type=RoomCategory.BEDROOM))
+                generated.append(RoomIntent(room_type=RoomCategory.BEDROOM, min_area_sqft=None))
             for _ in range(self.rooms.living):
-                generated.append(RoomIntent(room_type=RoomCategory.LIVING))
+                generated.append(RoomIntent(room_type=RoomCategory.LIVING, min_area_sqft=None))
             for _ in range(self.rooms.kitchen):
-                generated.append(RoomIntent(room_type=RoomCategory.KITCHEN))
+                generated.append(RoomIntent(room_type=RoomCategory.KITCHEN, min_area_sqft=None))
             for _ in range(self.rooms.bathrooms):
-                generated.append(RoomIntent(room_type=RoomCategory.BATHROOM))
+                generated.append(RoomIntent(room_type=RoomCategory.BATHROOM, min_area_sqft=None))
             for _ in range(self.rooms.corridor):
-                generated.append(RoomIntent(room_type=RoomCategory.CORRIDOR))
+                generated.append(RoomIntent(room_type=RoomCategory.CORRIDOR, min_area_sqft=None))
             for _ in range(self.rooms.pooja):
-                generated.append(RoomIntent(room_type=RoomCategory.POOJA))
+                generated.append(RoomIntent(room_type=RoomCategory.POOJA, min_area_sqft=None))
             if not generated:
                 generated = [
-                    RoomIntent(room_type=RoomCategory.BEDROOM),
-                    RoomIntent(room_type=RoomCategory.LIVING),
-                    RoomIntent(room_type=RoomCategory.KITCHEN),
-                    RoomIntent(room_type=RoomCategory.BATHROOM),
+                    RoomIntent(room_type=RoomCategory.BEDROOM, min_area_sqft=None),
+                    RoomIntent(room_type=RoomCategory.LIVING, min_area_sqft=None),
+                    RoomIntent(room_type=RoomCategory.KITCHEN, min_area_sqft=None),
+                    RoomIntent(room_type=RoomCategory.BATHROOM, min_area_sqft=None),
                 ]
             self.room_intents = generated
 

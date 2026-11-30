@@ -608,6 +608,7 @@ class PipelineOrchestrator:
         max_strategies: int = 3,
         client: Any = None,
         ai_state: Optional[Dict[str, Any]] = None,
+        rag_context: Optional[Dict[str, Any]] = None,
     ) -> CompileResponse:
         """Helper to execute analysis, strategy generation, realization, and ranking for a DesignProblem."""
         if ai_state is None:
