@@ -1,5 +1,5 @@
 import math
-import os
+import tempfile
 
 import pulp
 
@@ -384,14 +384,11 @@ def solve_layout(
     
     # Solve with time limit and optimization tolerances (gap tolerance: 2%)
     solver = pulp.PULP_CBC_CMD(msg=False, timeLimit=time_limit_sec, gapRel=0.02)
-    
-    # Configure custom temporary directory
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-    tmp_dir = os.path.abspath(os.path.join(current_dir, "..", "..", "..", "tmp"))
-    os.makedirs(tmp_dir, exist_ok=True)
-    solver.tmpDir = tmp_dir
-    
-    status = prob.solve(solver)
+
+    # Isolate solver temp files in the OS temp directory (works on read-only app mounts)
+    with tempfile.TemporaryDirectory(prefix="buildforgeai_cbc_") as tmp_dir:
+        solver.tmpDir = tmp_dir
+        status = prob.solve(solver)
     status_str = pulp.LpStatus[status]
     
     if status_str != "Optimal" and status_str != "Feasible":

@@ -103,8 +103,9 @@ export default function Home() {
       await new Promise((resolve) => setTimeout(resolve, 600))
 
       // Trigger the real compilation API call to the AI Parsing Layer
-      const apiBase = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')
-      const response = await axios.post(`${apiBase}/api/compile`, payload)
+      const envApiUrl = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '')
+      const apiBaseUrl = envApiUrl || (import.meta.env.DEV ? 'http://127.0.0.1:8000' : '')
+      const response = await axios.post(`${apiBaseUrl}/api/compile`, payload)
       const data = response.data
 
       if (!data.success && data.status !== 'success') {
